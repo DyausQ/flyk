@@ -19,7 +19,7 @@ CFG_DIR, DATA_DIR, CACHE_DIR = Path(user_config_dir("flyk")), Path(user_data_dir
 PKG_DIR, CFG_FILE = DATA_DIR / "packages", CFG_DIR / "config.json"
 
 class Cfg(BaseModel):
-    repo_id: str = "your-username/flyk-database"
+    repo_id: str = "YOUR_HF_USER/flyk-database"
     hf_token: Optional[str] = None
 
 class Rel(BaseModel):
