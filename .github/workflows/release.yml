@@ -1,0 +1,33 @@
+name: Build flyk Binaries
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            name: flyk-windows-amd64.exe
+            src: dist/flyk.exe
+          - os: windows-11-arm
+            name: flyk-windows-arm64.exe
+            src: dist/flyk.exe
+          - os: macos-latest
+            name: flyk-darwin-arm64
+            src: dist/flyk
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install . pyinstaller
+      - run: pyinstaller --onefile --clean --name flyk flyk.py
+      - shell: bash
+        run: mv "${{ matrix.src }}" "${{ matrix.name }}"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.name }}
