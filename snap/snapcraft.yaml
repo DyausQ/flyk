@@ -1,0 +1,25 @@
+name: flyk
+base: core24
+version: '0.3.1'
+summary: All-in-one Hugging Face, PyPI and GitHub package manager
+description: |
+  flyk (pronounced "flick") is a lightweight package manager backed by
+  Hugging Face, PyPI, and GitHub Releases, packed with 90+ built-in
+  developer utilities.
+
+grade: stable
+confinement: strict
+
+apps:
+  flyk:
+    command: bin/flyk
+    plugs:
+      - network
+      - home
+
+parts:
+  flyk:
+    plugin: python
+    source: .
+    python-packages:
+      - .

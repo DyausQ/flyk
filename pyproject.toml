@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flyk"
-version = "0.3.0"
-description = "flyk Ã¢â‚¬â€ 100-in-1 Hugging Face & PyPI package manager."
+version = "0.3.1"
+description = "flyk ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â 100-in-1 Hugging Face & PyPI package manager."
 requires-python = ">=3.10"
 dependencies = [
     "typer>=0.12.0",
