@@ -62,8 +62,14 @@ def unpack(src: Path, dst: Path) -> None:
         if os.name != "nt": out.chmod(out.stat().st_mode | 0o111)
 
 @app.command()
-def flick(file: Path = typer.Argument(..., exists=True), name: Optional[str] = None, ver: str = "0.1.0", desc: str = "", tags: str = "", repo: Optional[str] = None) -> None:
-    c = load_cfg(); r = repo or c.repo_id; pkg = name or file.stem; dig = h256(file); api = HfApi(token=c.hf_token)
+def flick(file: Path = typer.Argument(..., exists=True), name: Optional[str] = None, ver: Optional[str] = None, desc: Optional[str] = None, tags: Optional[str] = None, yes: bool = typer.Option(False, "--yes", "-y"), repo: Optional[str] = None) -> None:
+    c = load_cfg(); r = repo or c.repo_id
+    pkg = name or (file.stem if yes else typer.prompt("Package name", default=file.stem))
+    ver = ver or ("0.1.0" if yes else typer.prompt("Version", default="0.1.0"))
+    desc = desc if desc is not None else ("" if yes else typer.prompt("Short description", default=""))
+    tags = tags if tags is not None else ("" if yes else typer.prompt("Tags (comma-separated)", default=""))
+    if not yes and not typer.confirm(f"Publish {pkg}@{ver} to {r}?", default=True): raise typer.Exit()
+    dig = h256(file); api = HfApi(token=c.hf_token)
     idx = get_idx(r, c.hf_token); remote = f"packages/{pkg}/{ver}/{file.name}"
     api.upload_file(path_or_fileobj=str(file), path_in_repo=remote, repo_id=r, repo_type="dataset")
     rel = Rel(version=ver, filename=remote, sha256=dig, size=file.stat().st_size, tags=[t.strip() for t in tags.split(",") if t.strip()])
