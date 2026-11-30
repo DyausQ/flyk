@@ -4,13 +4,13 @@ on:
     tags: ["v*"]
 jobs:
   snap:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - uses: snapcore/action-build@v1
-        id: build
+      - uses: canonical/setup-snapcraft@v1
+      - run: sudo snapcraft pack --destructive-mode
       - uses: snapcore/action-publish@v1
         with:
           store_login: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
-          snap: ${{ steps.build.outputs.snap }}
+          snap: flyk_0.3.3_amd64.snap
           release: stable

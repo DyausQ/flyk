@@ -11,7 +11,12 @@ from rich.panel import Panel
 from rich.table import Table
 import typer
 
-app = typer.Typer(name="flyk", no_args_is_help=True)
+app = typer.Typer(name="flyk")
+
+@app.callback(invoke_without_command=True)
+def main(ctx: typer.Context) -> None:
+    if ctx.invoked_subcommand is None:
+        console.print(ctx.get_help())
 cfg_app = typer.Typer()
 app.add_typer(cfg_app, name="config")
 console, err = Console(), Console(stderr=True)
