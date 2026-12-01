@@ -1,11 +1,12 @@
 name: flyk
 base: core22
-version: '0.3.3'
+version: '0.3.4'
 summary: All-in-one Hugging Face, PyPI and GitHub package manager
 description: |
   flyk (pronounced "flick") is a lightweight package manager backed by
   Hugging Face, PyPI, and GitHub Releases, packed with 90+ built-in
   developer utilities.
+icon: snap/gui/icon.png
 
 grade: stable
 confinement: strict
