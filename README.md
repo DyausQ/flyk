@@ -1,6 +1,6 @@
 # flyk
 
-> Pronounced **"flick"** — A lightweight, cross-platform package manager backed by **Hugging Face**, **PyPI**, and **GitHub Releases**, packed with **90+ built-in developer micro-tools** in a single binary.
+> Pronounced **"flick"** â€” A lightweight, cross-platform package manager backed by **Hugging Face**, **PyPI**, and **GitHub Releases**, packed with **90+ built-in developer micro-tools** in a single binary.
 
 ---
 
