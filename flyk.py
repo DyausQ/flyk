@@ -227,7 +227,7 @@ def set_token(token: str) -> None:
     c = load_cfg(); c.hf_token = token; CFG_FILE.write_text(c.model_dump_json()); console.print("Token saved")
 
 
-CURRENT_VERSION = "0.4.1"
+CURRENT_VERSION = "0.5.0"
 
 def _bg_update_check() -> None:
     import os, platform, shutil, stat, threading, time, urllib.request
@@ -283,6 +283,95 @@ def _bg_update_check() -> None:
             pass
 
     threading.Thread(target=_worker, daemon=True).start()
+
+
+
+def _ensure_bin_on_path(bin_dir: Path) -> None:
+    import os
+    bin_str = str(bin_dir)
+    if bin_str.lower() in os.environ.get("PATH", "").lower():
+        return
+    if os.name == "nt":
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Environment", 0, winreg.KEY_READ | winreg.KEY_WRITE) as k:
+            try:
+                cur, _ = winreg.QueryValueEx(k, "Path")
+            except FileNotFoundError:
+                cur = ""
+            if bin_str.lower() not in cur.lower():
+                new_path = f"{cur};{bin_str}".strip(";")
+                winreg.SetValueEx(k, "Path", 0, winreg.REG_EXPAND_SZ, new_path)
+                console.print(f"[yellow]Added {bin_str} to User PATH (restart terminal to use globally).[/yellow]")
+    else:
+        console.print(f"[yellow]Tip: add {bin_str} to your PATH -> export PATH=\"{bin_str}:$PATH\"[/yellow]")
+
+@app.command("install")
+def install_pkg(spec: str, repo: Optional[str] = None) -> None:
+    """Install a package globally onto your PATH so it can be run by name anywhere."""
+    import os, shutil, stat
+    cfg = load_cfg()
+    repo_id = repo or cfg.repo_id
+    name, ver = (spec.split("@", 1) + [None])[:2]
+    idx = get_idx(repo_id, cfg.hf_token)
+    if name not in idx.packages:
+        raise RuntimeError(f"Package '{name}' not found in {repo_id}.")
+    pkg = idx.packages[name]
+    ver = ver or pkg.latest
+    if ver not in pkg.versions:
+        raise RuntimeError(f"Version '{ver}' not found for '{name}'.")
+    meta = pkg.versions[ver]
+
+    store_dir = Path.home() / ".flyk" / "store" / name
+    bin_dir = Path.home() / ".flyk" / "bin"
+    shutil.rmtree(store_dir, ignore_errors=True)
+    store_dir.mkdir(parents=True, exist_ok=True)
+    bin_dir.mkdir(parents=True, exist_ok=True)
+
+    dl = hf_hub_download(repo_id=repo_id, filename=meta.path, repo_type="dataset", token=cfg.hf_token, local_dir=store_dir)
+    target = Path(dl)
+    actual_sha = hashlib.sha256(target.read_bytes()).hexdigest()
+    if meta.sha256 and actual_sha != meta.sha256:
+        shutil.rmtree(store_dir, ignore_errors=True)
+        raise RuntimeError(f"SHA-256 mismatch for {name}@{ver}!")
+
+    if target.suffix == ".zip":
+        shutil.unpack_archive(str(target), str(store_dir))
+        target.unlink()
+
+    if os.name == "nt":
+        shim = bin_dir / f"{name}.cmd"
+        if target.suffix == ".py":
+            shim.write_text(f'@echo off\r\npython "{target}" %*\r\n', encoding="utf-8")
+        else:
+            shim.write_text(f'@echo off\r\n"{target}" %*\r\n', encoding="utf-8")
+    else:
+        shim = bin_dir / name
+        if target.suffix == ".py":
+            shim.write_text(f'#!/usr/bin/env bash\nexec python3 "{target}" "$@"\n', encoding="utf-8")
+        else:
+            target.chmod(target.stat().st_mode | stat.S_IEXEC)
+            shim.write_text(f'#!/usr/bin/env bash\nexec "{target}" "$@"\n', encoding="utf-8")
+        shim.chmod(shim.stat().st_mode | stat.S_IEXEC)
+
+    _ensure_bin_on_path(bin_dir)
+    console.print(f"[bold green]Installed {name}@{ver} globally![/bold green] Run [cyan]{name}[/cyan] from any terminal.")
+
+@app.command("uninstall")
+def uninstall_pkg(name: str) -> None:
+    """Remove a globally installed package from ~/.flyk."""
+    import os, shutil
+    store_dir = Path.home() / ".flyk" / "store" / name
+    bin_dir = Path.home() / ".flyk" / "bin"
+    shim = bin_dir / (f"{name}.cmd" if os.name == "nt" else name)
+    removed = False
+    if shim.exists():
+        shim.unlink(); removed = True
+    if store_dir.exists():
+        shutil.rmtree(store_dir, ignore_errors=True); removed = True
+    if removed:
+        console.print(f"[bold green]Uninstalled {name}.[/bold green]")
+    else:
+        console.print(f"[yellow]Package '{name}' is not installed globally.[/yellow]")
 
 
 if __name__ == "__main__":
