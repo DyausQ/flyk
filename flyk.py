@@ -227,7 +227,7 @@ def set_token(token: str) -> None:
     c = load_cfg(); c.hf_token = token; CFG_FILE.write_text(c.model_dump_json()); console.print("Token saved")
 
 
-CURRENT_VERSION = "0.5.0"
+CURRENT_VERSION = "0.5.1"
 
 def _bg_update_check() -> None:
     import os, platform, shutil, stat, threading, time, urllib.request
@@ -309,34 +309,19 @@ def _ensure_bin_on_path(bin_dir: Path) -> None:
 def install_pkg(spec: str, repo: Optional[str] = None) -> None:
     """Install a package globally onto your PATH so it can be run by name anywhere."""
     import os, shutil, stat
-    cfg = load_cfg()
-    repo_id = repo or cfg.repo_id
-    name, ver = (spec.split("@", 1) + [None])[:2]
-    idx = get_idx(repo_id, cfg.hf_token)
-    if name not in idx.packages:
-        raise RuntimeError(f"Package '{name}' not found in {repo_id}.")
-    pkg = idx.packages[name]
-    ver = ver or pkg.latest
-    if ver not in pkg.versions:
-        raise RuntimeError(f"Version '{ver}' not found for '{name}'.")
-    meta = pkg.versions[ver]
-
+    name = spec.split("@", 1)[0]
     store_dir = Path.home() / ".flyk" / "store" / name
     bin_dir = Path.home() / ".flyk" / "bin"
     shutil.rmtree(store_dir, ignore_errors=True)
     store_dir.mkdir(parents=True, exist_ok=True)
     bin_dir.mkdir(parents=True, exist_ok=True)
 
-    dl = hf_hub_download(repo_id=repo_id, filename=meta.path, repo_type="dataset", token=cfg.hf_token, local_dir=store_dir)
-    target = Path(dl)
-    actual_sha = hashlib.sha256(target.read_bytes()).hexdigest()
-    if meta.sha256 and actual_sha != meta.sha256:
-        shutil.rmtree(store_dir, ignore_errors=True)
-        raise RuntimeError(f"SHA-256 mismatch for {name}@{ver}!")
+    get_pkg(spec=spec, out=store_dir, repo=repo)
 
-    if target.suffix == ".zip":
-        shutil.unpack_archive(str(target), str(store_dir))
-        target.unlink()
+    files = [f for f in store_dir.rglob("*") if f.is_file() and f.name != "index.json"]
+    if not files:
+        raise RuntimeError(f"No runnable files extracted for '{name}'.")
+    target = next((f for f in files if f.stem == name), files[0])
 
     if os.name == "nt":
         shim = bin_dir / f"{name}.cmd"
@@ -354,7 +339,7 @@ def install_pkg(spec: str, repo: Optional[str] = None) -> None:
         shim.chmod(shim.stat().st_mode | stat.S_IEXEC)
 
     _ensure_bin_on_path(bin_dir)
-    console.print(f"[bold green]Installed {name}@{ver} globally![/bold green] Run [cyan]{name}[/cyan] from any terminal.")
+    console.print(f"[bold green]Installed {spec} globally![/bold green] Run [cyan]{name}[/cyan] from any terminal.")
 
 @app.command("uninstall")
 def uninstall_pkg(name: str) -> None:
