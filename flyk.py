@@ -226,5 +226,65 @@ def set_repo(repo_id: str) -> None:
 def set_token(token: str) -> None:
     c = load_cfg(); c.hf_token = token; CFG_FILE.write_text(c.model_dump_json()); console.print("Token saved")
 
+
+CURRENT_VERSION = "0.4.1"
+
+def _bg_update_check() -> None:
+    import os, platform, shutil, stat, threading, time, urllib.request
+    cache_file = Path.home() / ".flyk" / "update_check.json"
+    now = time.time()
+    try:
+        if cache_file.exists():
+            data = json.loads(cache_file.read_text(encoding="utf-8"))
+            latest = data.get("latest", CURRENT_VERSION)
+            if latest != CURRENT_VERSION and latest.lstrip("v") > CURRENT_VERSION:
+                exe_str = str(Path(sys.executable).resolve()).lower()
+                hint = (
+                    "sudo snap refresh flyk" if "/snap/" in exe_str else
+                    "brew upgrade flyk" if ("/homebrew/" in exe_str or "/linuxbrew/" in exe_str) else
+                    "scoop update flyk" if "scoop" in exe_str else
+                    "winget upgrade flyk.flyk" if "winget" in exe_str else
+                    "flyk self-update"
+                )
+                console.print(f"[dim]Update available: {CURRENT_VERSION} -> {latest} ({hint})[/dim]")
+            if now - data.get("checked_at", 0) < 86400:
+                return
+    except Exception:
+        pass
+
+    def _worker():
+        try:
+            req = urllib.request.Request("https://github.com", headers={"User-Agent": "flyk"})
+            rel = json.loads(urllib.request.urlopen(req, timeout=5).read().decode())
+            latest = rel.get("tag_name", CURRENT_VERSION).lstrip("v")
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps({"latest": latest, "checked_at": time.time()}), encoding="utf-8")
+            # Auto-update standalone binary silently in background
+            if latest > CURRENT_VERSION and getattr(sys, "frozen", False):
+                exe = Path(sys.executable).resolve()
+                exe_str = str(exe).lower()
+                if not any(k in exe_str for k in ("/snap/", "/homebrew/", "/linuxbrew/", "scoop", "winget")):
+                    sys_os, mach = platform.system().lower(), platform.machine().lower()
+                    is_arm = "arm" in mach or "aarch64" in mach
+                    asset = ("flyk-windows-arm64.exe" if is_arm else "flyk-windows-amd64.exe") if sys_os == "windows" else ("flyk-darwin-arm64" if sys_os == "darwin" else "flyk-linux-amd64")
+                    url = next((a["browser_download_url"] for a in rel.get("assets", []) if a["name"] == asset), None)
+                    if url:
+                        tmp = exe.with_suffix(".new")
+                        urllib.request.urlretrieve(url, tmp)
+                        if sys_os == "windows":
+                            old = exe.with_suffix(".old")
+                            if old.exists(): old.unlink()
+                            exe.rename(old)
+                            tmp.rename(exe)
+                        else:
+                            tmp.chmod(tmp.stat().st_mode | stat.S_IEXEC)
+                            shutil.move(str(tmp), str(exe))
+        except Exception:
+            pass
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
 if __name__ == "__main__":
+    _bg_update_check()
     app()
