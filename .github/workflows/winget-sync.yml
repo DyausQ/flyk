@@ -1,0 +1,37 @@
+name: Sync winget after initial merge
+
+on:
+  schedule:
+    - cron: "0 */3 * * *"
+  workflow_dispatch:
+
+jobs:
+  sync-winget:
+    runs-on: windows-latest
+    steps:
+      - name: Check PR 493717 & push latest release to winget
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        shell: pwsh
+        run: |
+          $state = gh pr view 493717 --repo microsoft/winget-pkgs --json state --jq '.state'
+          if ($state -ne "MERGED") {
+            Write-Host "PR #493717 is still $state. Waiting for moderator merge."
+            exit 0
+          }
+          $existing = gh pr list --repo microsoft/winget-pkgs --author DyausQ --state all --json number --jq 'length'
+          if ([int]$existing -gt 1) {
+            Write-Host "Update PR already submitted. Nothing to do!"
+            exit 0
+          }
+          $tag = gh release view --repo DyausQ/flyk --json tagName --jq '.tagName'
+          $ver = $tag.TrimStart("v")
+          $gh = "https://github.com"
+          winget install --id Microsoft.WingetCreate --source winget --accept-package-agreements --accept-source-agreements
+          $env:Path += ";$env:LOCALAPPDATA\Microsoft\WindowsApps"
+          wingetcreate update flyk.flyk -v $ver -u "$gh/releases/download/v$ver/flyk-windows-amd64.exe" "$gh/releases/download/v$ver/flyk-windows-arm64.exe" -s
+          Start-Sleep -Seconds 5
+          $newPr = gh pr list --repo microsoft/winget-pkgs --author DyausQ --state open --json number --jq '.[0].number'
+          if ($newPr) {
+            gh pr comment $newPr --repo microsoft/winget-pkgs --body "@microsoft-github-policy-service agree"
+          }
