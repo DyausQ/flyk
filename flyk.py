@@ -227,7 +227,7 @@ def set_token(token: str) -> None:
     c = load_cfg(); c.hf_token = token; CFG_FILE.write_text(c.model_dump_json()); console.print("Token saved")
 
 
-CURRENT_VERSION = "0.5.1"
+CURRENT_VERSION = "0.5.2"
 
 def _bg_update_check() -> None:
     import os, platform, shutil, stat, threading, time, urllib.request
