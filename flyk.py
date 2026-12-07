@@ -102,14 +102,14 @@ def run(ctx: typer.Context, name: str) -> None:
         out = get(name, dest=Path(tmp))
         bins = [f for f in out.rglob("*") if f.is_file() and (os.name == "nt" and f.suffix.lower() in (".exe", ".bat", ".cmd") or os.access(f, os.X_OK))]
         if not bins: raise typer.Exit(1)
-        raise typer.Exit(subprocess.run([str(bins), *ctx.args]).returncode)
+        raise typer.Exit(subprocess.run([str(bins[0]), *ctx.args]).returncode)
 
 @app.command()
 def gh(repo: str, match: str = "", dest: Path = Path(".")) -> None:
     data = json.loads(urllib.request.urlopen(f"https://github.com{repo}/releases/latest").read())
     assets = [a for a in data.get("assets", []) if match.lower() in a["name"].lower()]
     if not assets: raise typer.Exit(1)
-    urllib.request.urlretrieve(assets["browser_download_url"], dest / assets["name"])
+    urllib.request.urlretrieve(assets[0]["browser_download_url"], dest / assets["name"])
     console.print(f"[green]Fetched[/green] {assets['name']}")
 
 @app.command()
@@ -227,7 +227,15 @@ def set_token(token: str) -> None:
     c = load_cfg(); c.hf_token = token; CFG_FILE.write_text(c.model_dump_json()); console.print("Token saved")
 
 
-CURRENT_VERSION = "0.5.2"
+def _resolve_version():
+    v = os.environ.get("FLYK_VERSION", "").strip().lstrip("v")
+    if v: return v
+    try:
+        return subprocess.check_output(["git", "describe", "--tags", "--abbrev=0"], stderr=subprocess.DEVNULL, text=True).strip().lstrip("v")
+    except Exception:
+        return "0.5.3"
+
+CURRENT_VERSION = _resolve_version()
 
 def _bg_update_check() -> None:
     import os, platform, shutil, stat, threading, time, urllib.request
@@ -316,7 +324,7 @@ def install_pkg(spec: str, repo: Optional[str] = None) -> None:
     store_dir.mkdir(parents=True, exist_ok=True)
     bin_dir.mkdir(parents=True, exist_ok=True)
 
-    get_pkg(spec=spec, out=store_dir, repo=repo)
+    get(name=spec, dest=store_dir, repo=repo)
 
     files = [f for f in store_dir.rglob("*") if f.is_file() and f.name != "index.json"]
     if not files:
