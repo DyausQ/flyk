@@ -106,11 +106,20 @@ def run(ctx: typer.Context, name: str) -> None:
 
 @app.command()
 def gh(repo: str, match: str = "", dest: Path = Path(".")) -> None:
-    data = json.loads(urllib.request.urlopen(f"https://github.com{repo}/releases/latest").read())
+    clean_repo = repo.strip("/")
+    req = urllib.request.Request(
+        f"https://github.com{clean_repo}/releases/latest",
+        headers={"User-Agent": f"flyk/{CURRENT_VERSION}", "Accept": "application/vnd.github+json"},
+    )
+    data = json.loads(urllib.request.urlopen(req, timeout=15).read().decode("utf-8"))
     assets = [a for a in data.get("assets", []) if match.lower() in a["name"].lower()]
-    if not assets: raise typer.Exit(1)
-    urllib.request.urlretrieve(assets[0]["browser_download_url"], dest / assets["name"])
-    console.print(f"[green]Fetched[/green] {assets['name']}")
+    if not assets:
+        err.print(f"No matching release assets found for '{clean_repo}'")
+        raise typer.Exit(1)
+    dest.mkdir(parents=True, exist_ok=True)
+    chosen = assets[0]
+    urllib.request.urlretrieve(chosen["browser_download_url"], dest / chosen["name"])
+    console.print(f"[green]Fetched[/green] {chosen['name']}")
 
 @app.command()
 def pip(packages: List[str], upgrade: bool = False) -> None:
@@ -179,12 +188,12 @@ TOOLS = {
     "calc": lambda a: str(eval(a, {"__builtins__": {}}, vars(math))),
     "bin": lambda a: bin(int(a)), "hex": lambda a: hex(int(a)), "oct": lambda a: oct(int(a)), "int": lambda a: str(int(a, 0)),
     "prime": lambda a: str(int(a) > 1 and all(int(a) % i for i in range(2, int(int(a)**0.5) + 1))),
-    "fact": lambda a: str(math.factorial(int(a))), "gcd": lambda a: str(math.gcd(int(a), int(a))),
+    "fact": lambda a: str(math.factorial(int(a))), "gcd": lambda a: str(math.gcd(*(int(x) for x in a.split(None, 1)))),
     "lines": lambda a: str(len(Path(a).read_text().splitlines())), "uniq": lambda a: "\n".join(dict.fromkeys(Path(a).read_text().splitlines())),
     "sort": lambda a: "\n".join(sorted(Path(a).read_text().splitlines())), "rsort": lambda a: "\n".join(sorted(Path(a).read_text().splitlines(), reverse=True)),
     "head": lambda a: "\n".join(Path(a).read_text().splitlines()[:int(a) if len(a) > 1 else 10]),
     "tail": lambda a: "\n".join(Path(a).read_text().splitlines()[-(int(a) if len(a) > 1 else 10):]),
-    "grep": lambda a: "\n".join(l for l in Path(a).read_text().splitlines() if re.search(a, l)),
+    "grep": lambda a: (lambda p, f: "\n".join(l for l in Path(f).read_text(encoding="utf-8", errors="replace").splitlines() if re.search(p, l)))(*a.split(None, 1)),
     "emails": lambda a: "\n".join(set(re.findall(r"[\w.+-]+@[\w-]+\.[\w.-]+", Path(a).read_text()))),
     "urls": lambda a: "\n".join(set(re.findall(r"https?://[^\s\"'<>]+", Path(a).read_text()))),
     "ips": lambda a: "\n".join(set(re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", Path(a).read_text()))),
@@ -197,7 +206,7 @@ TOOLS = {
     "myip": lambda a: urllib.request.urlopen("https://ipify.org").read().decode(),
     "localip": lambda a: socket.gethostbyname(socket.gethostname()), "host": lambda a: socket.gethostname(),
     "dns": lambda a: socket.gethostbyname(a), "rdns": lambda a: socket.gethostbyaddr(a),
-    "port": lambda a: "OPEN" if socket.socket().connect_ex((a, int(a))) == 0 else "CLOSED",
+    "port": lambda a: (lambda h, p: "OPEN" if socket.create_connection((h, int(p)), timeout=3) else "CLOSED")(*a.split(None, 1)),
     "freeport": lambda a: str((s := socket.socket(), s.bind(("", 0)), p := s.getsockname(), s.close(), p)),
     "headers": lambda a: "\n".join(f"{k}: {v}" for k, v in urllib.request.urlopen(a).headers.items()),
     "status": lambda a: str(urllib.request.urlopen(a).status),
@@ -233,7 +242,7 @@ def _resolve_version():
     try:
         return subprocess.check_output(["git", "describe", "--tags", "--abbrev=0"], stderr=subprocess.DEVNULL, text=True).strip().lstrip("v")
     except Exception:
-        return "0.5.3"
+        return "0.5.5"
 
 CURRENT_VERSION = _resolve_version()
 
