@@ -1,0 +1,49 @@
+name: Auto-Update Winget After Initial Approval
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  check-and-update-winget:
+    runs-on: windows-latest
+    steps:
+      - name: Check if flyk.flyk is approved in winget-pkgs
+        id: check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          $headers = @{ "User-Agent" = "flyk-winget-watcher"; "Authorization" = "Bearer $env:GH_TOKEN" }
+          $latestRel = Invoke-RestMethod -Uri "https://github.com" -Headers $headers
+          $latestTag = $latestRel.tag_name
+          $latestVer = $latestTag.TrimStart("v")
+          Write-Output "latest_tag=$latestTag" >> $env:GITHUB_OUTPUT
+
+          try {
+            $manifests = Invoke-RestMethod -Uri "https://github.com" -Headers $headers
+            $versions = $manifests | Where-Object { $_.type -eq "dir" } | Select-Object -ExpandProperty name
+            Write-Host "Approved! Found versions: $($versions -join ', ')"
+          } catch {
+            Write-Host "Still awaiting initial moderator approval. Skipping."
+            Write-Output "should_update=false" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+
+          if ($versions -contains $latestVer) {
+            Write-Host "Version $latestVer is already in winget-pkgs."
+            Write-Output "should_update=false" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+
+          Write-Host "Approved! Submitting update to $latestTag..."
+          Write-Output "should_update=true" >> $env:GITHUB_OUTPUT
+
+      - name: Submit latest version to winget-pkgs
+        if: steps.check.outputs.should_update == 'true'
+        uses: vedantmgoyal9/winget-releaser@main
+        with:
+          identifier: flyk.flyk
+          version: ${{ steps.check.outputs.latest_tag }}
+          token: ${{ secrets.WINGET_TOKEN }}
